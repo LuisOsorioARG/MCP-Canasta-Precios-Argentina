@@ -48,7 +48,9 @@ Para probar las consultas sin un cliente MCP, iniciá la API HTTP:
 npm run http
 ```
 
-Abrí [http://localhost:3000/docs](http://localhost:3000/docs). Primero usá **Try it out** en `GET /api/productos` y luego consultá uno con `GET /api/precios/{productoId}`.
+Abrí [http://localhost:3000/docs](http://localhost:3000/docs). `GET /api/productos` lista las consultas guardadas en SQLite. Para crear o actualizar una, usá `POST /api/precios`; su clave única es el texto de `consulta`. Luego podés recuperarla con `GET /api/precios/{consulta}` (codificando el texto para una URL si tiene espacios).
+
+Si una consulta creada manualmente todavía tiene `producto: null`, su primer `GET /api/precios/{consulta}` visita El Granate usando `url_consultada`, guarda el producto extraído y responde con `dataCache: false`. Las consultas posteriores dentro de 24 horas responden desde SQLite con `dataCache: true`.
 
 También podés invocar el endpoint directamente:
 
@@ -59,6 +61,14 @@ curl 'http://localhost:3000/api/precios/alpino-repostero-semiamargo-1kg'
 
 El puerto predeterminado es `3000`; se puede cambiar con la variable de entorno `PORT`.
 El proyecto incluye un archivo `.env` local con ese valor; modificá `PORT` allí y reiniciá `npm run http` para utilizar otro puerto.
+
+## Caché SQLite
+
+Las consultas se guardan en SQLite en `data/precios.sqlite`. Antes de visitar El Granate, el servicio devuelve el registro guardado si su `consultado_en` tiene hasta 24 horas de antigüedad. Para elegir otra ubicación, configurá `SQLITE_PATH`.
+
+Si el registro venció y la actualización falla, se conserva el último precio válido y la respuesta incorpora `error_actualizacion` con el momento, mensaje y, si corresponde, estado HTTP del fallo. `consultado_en` siempre identifica la última consulta exitosa.
+
+La respuesta incluye `dataCache`: es `true` cuando se responde directamente con el registro vigente de SQLite y `false` cuando se intentó consultar El Granate, incluso si ese intento termina devolviendo el último precio almacenado con un error de actualización.
 
 ## Consideración sobre la fuente pública
 
