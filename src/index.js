@@ -1,47 +1,50 @@
 import 'dotenv/config';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import axios from 'axios';
 import { z } from 'zod';
-import { MercadoLibreClient, MercadoLibreConfigurationError } from './mercadolibre/client.js';
-import { buscarPreciosProducto } from './mercadolibre/service.js';
+import { ElGranateClient, ElGranateProductError, ProductNotAvailableForSaleError } from './elgranate/client.js';
+import { PRODUCTOS_EL_GRANATE, obtenerProductoConfigurado } from './elgranate/catalog.js';
+import { consultarProducto } from './elgranate/service.js';
 
 const server = new McpServer({ name: 'mcp-canasta-precios-argentina', version: '0.1.0' });
-const mercadoLibreClient = new MercadoLibreClient();
+const elGranateClient = new ElGranateClient();
 
 server.registerTool(
-  'buscar_precios_producto',
+  'consultar_producto_el_granate',
   {
-    title: 'Buscar precios de un producto',
-    description: 'Busca en Mercado Libre Argentina y devuelve las primeras hasta 10 publicaciones, en el orden recibido, con nombre y precio.',
+    title: 'Consultar precio de un producto de El Granate',
+    description: 'Consulta uno de los productos preacordados de Distribuidora El Granate.',
     inputSchema: z.object({
-      consulta: z.string().trim().min(1).max(200).describe('Producto a buscar. Ejemplo: chocolate cobertura 1 kg.'),
-      limite: z.number().int().min(1).max(10).default(10).describe('Cantidad de publicaciones iniciales a devolver; máximo 10.'),
+      producto_id: z.enum(PRODUCTOS_EL_GRANATE.map((producto) => producto.id)).describe('Identificador del producto configurado.'),
     }),
   },
-  async ({ consulta, limite }) => {
+  async ({ producto_id }) => {
     try {
-      const resultado = await buscarPreciosProducto(mercadoLibreClient, { consulta, limite });
+      const producto = obtenerProductoConfigurado(producto_id);
+      const resultado = await consultarProducto(elGranateClient, producto);
       return {
         content: [{ type: 'text', text: JSON.stringify(resultado, null, 2) }],
         structuredContent: resultado,
       };
     } catch (error) {
-      if (error instanceof MercadoLibreConfigurationError) {
+      if (error instanceof ProductNotAvailableForSaleError) {
         return {
-          content: [{ type: 'text', text: 'Falta MELI_ACCESS_TOKEN. Copiá .env.example como .env y configurá un access token OAuth de Mercado Libre.' }],
+          content: [{ type: 'text', text: JSON.stringify({ code: error.code, status: 404, producto_id, nombre: error.nombre }) }],
           isError: true,
         };
       }
-      const detalle = axios.isAxiosError(error)
-        ? `Mercado Libre no respondió correctamente (${error.response?.status ?? error.code ?? 'error de red'}).`
-        : 'Ocurrió un error inesperado al consultar Mercado Libre.';
+      if (error instanceof ElGranateProductError) {
+        return {
+          content: [{ type: 'text', text: `No fue posible consultar la ficha de Distribuidora El Granate${error.status ? ` (HTTP ${error.status})` : ''}.` }],
+          isError: true,
+        };
+      }
       console.error(error);
-      return { content: [{ type: 'text', text: detalle }], isError: true };
+      return { content: [{ type: 'text', text: 'Ocurrió un error inesperado al consultar la ficha de Distribuidora El Granate.' }], isError: true };
     }
   },
 );
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error('MCP de precios de Mercado Libre iniciado por stdio.');
+console.error('MCP de precios de Distribuidora El Granate iniciado por stdio.');
