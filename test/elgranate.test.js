@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import { extraerProductoDelGranate, ProductNotAvailableForSaleError } from '../src/elgranate/client.js';
 import { obtenerProductoConfigurado } from '../src/elgranate/catalog.js';
 import { consultarProducto } from '../src/elgranate/service.js';
@@ -138,7 +139,7 @@ test('registra el error SQLite aunque todavía no exista un precio anterior', as
   assert.ok(registro.error_actualizacion.ocurrido_en);
 });
 
-test('da de alta o actualiza una consulta usando consulta como clave SQLite', (t) => {
+test('asigna consultaID numérico automático y conserva la clave consulta al actualizar', (t) => {
   const cache = new ProductosCacheSqlite({ ruta: ':memory:' });
   t.after(() => cache.cerrar());
   const entrada = {
@@ -155,9 +156,40 @@ test('da de alta o actualiza una consulta usando consulta como clave SQLite', (t
   });
 
   assert.equal(actualizado.url_consultada, 'https://example.com/producto-actualizado');
+  assert.equal(actualizado.consultaID, 1);
   assert.equal(actualizado.producto, null);
   assert.equal(actualizado.error_actualizacion, null);
   assert.equal(cache.database.prepare('SELECT COUNT(*) AS cantidad FROM cache_consultas WHERE consulta = ?').get(entrada.consulta).cantidad, 1);
+});
+
+test('migra una tabla cache_consultas existente y asigna consultaID a sus registros', (t) => {
+  const database = new Database(':memory:');
+  database.exec(`
+    CREATE TABLE cache_consultas (
+      consulta TEXT NOT NULL PRIMARY KEY,
+      fuente TEXT NOT NULL,
+      url_consultada TEXT NOT NULL,
+      consultado_en TEXT,
+      producto_id TEXT,
+      producto_nombre TEXT,
+      precio REAL,
+      moneda TEXT,
+      producto_url TEXT,
+      error_actualizacion TEXT
+    );
+    INSERT INTO cache_consultas (consulta, fuente, url_consultada)
+    VALUES ('Consulta anterior', 'distribuidora_el_granate', 'https://example.com/anterior');
+  `);
+  const cache = new ProductosCacheSqlite({ database });
+  t.after(() => cache.cerrar());
+
+  const registro = cache.obtenerPorConsulta('Consulta anterior');
+  assert.equal(registro.consultaID, 1);
+  assert.equal(registro.consulta, 'Consulta anterior');
+  assert.equal(
+    cache.database.prepare("SELECT type FROM pragma_table_info('cache_consultas') WHERE name = 'consultaID'").get().type,
+    'INTEGER',
+  );
 });
 
 test('lista las consultas almacenadas en SQLite', (t) => {

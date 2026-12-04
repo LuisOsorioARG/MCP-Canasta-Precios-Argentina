@@ -9,6 +9,7 @@ function convertirFila(fila) {
   if (!fila) return null;
 
   return {
+    consultaID: fila.consultaID,
     consulta: fila.consulta,
     fuente: fila.fuente,
     url_consultada: fila.url_consultada,
@@ -43,7 +44,8 @@ export class ProductosCacheSqlite {
     this.database.pragma('journal_mode = WAL');
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS cache_consultas (
-        consulta TEXT NOT NULL,
+        consultaID INTEGER PRIMARY KEY AUTOINCREMENT,
+        consulta TEXT NOT NULL UNIQUE,
         fuente TEXT NOT NULL,
         url_consultada TEXT NOT NULL,
         consultado_en TEXT,
@@ -52,10 +54,41 @@ export class ProductosCacheSqlite {
         precio REAL,
         moneda TEXT,
         producto_url TEXT,
-        error_actualizacion TEXT,
-        PRIMARY KEY (consulta)
+        error_actualizacion TEXT
       )
     `);
+
+    const tieneConsultaID = this.database.prepare(
+      "SELECT 1 FROM pragma_table_info('cache_consultas') WHERE name = 'consultaID'",
+    ).get();
+    if (!tieneConsultaID) {
+      this.database.exec(`
+        BEGIN;
+        CREATE TABLE cache_consultas_nueva (
+          consultaID INTEGER PRIMARY KEY AUTOINCREMENT,
+          consulta TEXT NOT NULL UNIQUE,
+          fuente TEXT NOT NULL,
+          url_consultada TEXT NOT NULL,
+          consultado_en TEXT,
+          producto_id TEXT,
+          producto_nombre TEXT,
+          precio REAL,
+          moneda TEXT,
+          producto_url TEXT,
+          error_actualizacion TEXT
+        );
+        INSERT INTO cache_consultas_nueva (
+          consulta, fuente, url_consultada, consultado_en, producto_id,
+          producto_nombre, precio, moneda, producto_url, error_actualizacion
+        )
+        SELECT consulta, fuente, url_consultada, consultado_en, producto_id,
+          producto_nombre, precio, moneda, producto_url, error_actualizacion
+        FROM cache_consultas;
+        DROP TABLE cache_consultas;
+        ALTER TABLE cache_consultas_nueva RENAME TO cache_consultas;
+        COMMIT;
+      `);
+    }
 
     const tablaAnterior = this.database.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cache_productos'",
