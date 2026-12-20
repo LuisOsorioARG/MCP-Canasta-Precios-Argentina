@@ -6,7 +6,8 @@
   "description": "MCP para consultar precios de publicaciones de Mercado Libre Argentina.",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
+    "dev": "npm run http:dev",
+    "mcp:dev": "node --watch src/index.js",
     "http": "node src/http-server.js",
     "http:dev": "node --watch src/http-server.js",
     "test": "node --test"

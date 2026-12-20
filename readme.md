@@ -45,8 +45,10 @@ Usá una configuración equivalente a esta, ajustando la ruta a tu copia local:
 Para probar las consultas sin un cliente MCP, iniciá la API HTTP:
 
 ```bash
-npm run http
+npm run dev
 ```
+
+`npm run dev` inicia la misma API que `npm run http` y la reinicia automáticamente al cambiar el código. Para desarrollar el servidor MCP por `stdio`, usá `npm run mcp:dev`.
 
 Abrí [http://localhost:3000/docs](http://localhost:3000/docs). `GET /api/productos` lista las consultas guardadas en SQLite. Para crear o actualizar una, usá `POST /api/precios`; su clave única es el texto de `consulta`. Luego podés recuperarla con `GET /api/precios/{consulta}` (codificando el texto para una URL si tiene espacios).
 
@@ -60,7 +62,7 @@ curl 'http://localhost:3000/api/precios/alpino-repostero-semiamargo-1kg'
 ```
 
 El puerto predeterminado es `3000`; se puede cambiar con la variable de entorno `PORT`.
-El proyecto incluye un archivo `.env` local con ese valor; modificá `PORT` allí y reiniciá `npm run http` para utilizar otro puerto.
+Si configuraste `PORT` en `.env`, reemplazá `3000` en los ejemplos por ese valor. Reiniciá el servidor después de cambiar el puerto.
 
 ## Caché SQLite
 
